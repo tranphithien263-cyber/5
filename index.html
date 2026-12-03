@@ -1,0 +1,246 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>PRECISE SCALE PATCHER</title>
+    <style>
+        @keyframes glow { 0% { box-shadow: 0 0 10px #ff0000; } 50% { box-shadow: 0 0 30px #ff0000; } 100% { box-shadow: 0 0 10px #ff0000; } }
+        * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+        body { margin: 0; padding: 0; min-height: 100vh; background: radial-gradient(circle at 50% 0%, #1a0000, #000 70%); color: #fff; font-family: 'Segoe UI', sans-serif; display: flex; flex-direction: column; align-items: center; padding: 20px; }
+        
+        .box { width: 100%; max-width: 450px; background: rgba(15,5,5,0.95); border: 2px solid #ff0000; border-radius: 15px; padding: 20px; animation: glow 2s infinite alternate; position: relative; }
+        .box::before { content: ''; position: absolute; inset: 4px; border-radius: 12px; border: 1px solid rgba(255,0,0,0.3); pointer-events: none; }
+        
+        h2 { text-align: center; color: #ff0000; text-shadow: 0 0 10px #ff0000; margin-top: 0; letter-spacing: 2px; font-size: 20px; text-transform: uppercase; }
+        
+        .section { margin-bottom: 20px; background: rgba(255,0,0,0.05); padding: 15px; border-radius: 10px; border: 1px solid rgba(255,0,0,0.2); }
+        .label { font-size: 13px; color: #00e5ff; font-weight: bold; margin-bottom: 8px; display: flex; justify-content: space-between; }
+        .label span:last-child { color: #ff0000; }
+        
+        input[type=file] { display: none; }
+        .file-btn { display: block; background: #222; border: 1px dashed #ff0000; padding: 15px; text-align: center; border-radius: 8px; cursor: pointer; font-size: 13px; color: #ff0000; font-weight: bold; margin-bottom: 10px; transition: 0.2s; }
+        
+        input[type=number] { width: 100%; padding: 10px; background: #000; border: 1px solid #ff0000; color: #fff; border-radius: 5px; font-family: monospace; text-align: center; font-size: 16px; }
+        
+        .btn-group { display: flex; gap: 10px; }
+        button { flex: 1; padding: 15px; background: #ff0000; color: #fff; font-size: 14px; font-weight: bold; border: none; border-radius: 8px; cursor: pointer; text-transform: uppercase; transition: 0.2s; }
+        button:hover { background: #fff; color: #ff0000; box-shadow: 0 0 20px #fff; }
+        button:disabled { background: #333; color: #666; cursor: not-allowed; box-shadow: none; }
+        
+        #log { margin-top: 15px; height: 150px; background: #000; border: 1px solid #333; border-radius: 8px; padding: 10px; font-family: monospace; font-size: 11px; color: #00ff00; overflow-y: auto; text-align: left; line-height: 1.5; }
+        .ai-loading { display: none; text-align: center; color: #ff00ff; font-weight: bold; margin-top: 10px; font-size: 12px; animation: glow 1s infinite; }
+    </style>
+</head>
+<body>
+
+    <div class="box">
+        <h2>PRECISE SCALE PATCHER</h2>
+
+        <div class="section">
+            <div class="label"><span>1. TẢI FILE .BIN</span><span id="fileStatus">Chưa chọn</span></div>
+            <input type="file" id="fileInput" accept=".bin,.dat,.bytes">
+            <label for="fileInput" class="file-btn" id="fileLabel">📁 CHỌN FILE</label>
+        </div>
+
+        <div class="section">
+            <div class="label"><span>2. TÙY CHỈNH SCALE XƯƠNG</span></div>
+            <div style="display:flex; gap:10px; margin-bottom:10px;">
+                <div style="flex:1;">
+                    <div style="font-size:11px; color:#aaa; margin-bottom:5px; text-align:center;">Trục X (Ngang)</div>
+                    <input type="number" id="scaleX" value="1.0" step="0.1" min="0.1" max="100.0">
+                </div>
+                <div style="flex:1;">
+                    <div style="font-size:11px; color:#aaa; margin-bottom:5px; text-align:center;">Trục Y (Dài)</div>
+                    <input type="number" id="scaleY" value="5.0" step="0.1" min="0.1" max="100.0">
+                </div>
+                <div style="flex:1;">
+                    <div style="font-size:11px; color:#aaa; margin-bottom:5px; text-align:center;">Trục Z (Dày)</div>
+                    <input type="number" id="scaleZ" value="1.0" step="0.1" min="0.1" max="100.0">
+                </div>
+            </div>
+            <div style="font-size:11px;color:#888;text-align:center;">Để kéo dài tay, hãy tăng Trục Y (VD: 5.0)</div>
+        </div>
+
+        <div class="btn-group">
+            <button id="btnPatch" disabled>PATCH SCALE CHUẨN</button>
+            <button id="btnDownload" style="display:none; background:#00ff00; color:#000;">TẢI FILE</button>
+        </div>
+
+        <div class="ai-loading" id="aiLoading">🤖 ĐANG QUÉT CẤU TRÚC TRANSFORM...</div>
+        <div id="log">// Hệ thống sẵn sàng...</div>
+    </div>
+
+    <script>
+        let originalBytes = null;
+        let patchedBytes = null;
+        let fileName = "";
+
+        const fileInput = document.getElementById('fileInput');
+        const fileLabel = document.getElementById('fileLabel');
+        const fileStatus = document.getElementById('fileStatus');
+        const scaleX = document.getElementById('scaleX');
+        const scaleY = document.getElementById('scaleY');
+        const scaleZ = document.getElementById('scaleZ');
+        const btnPatch = document.getElementById('btnPatch');
+        const btnDownload = document.getElementById('btnDownload');
+        const logBox = document.getElementById('log');
+        const aiLoading = document.getElementById('aiLoading');
+
+        function log(msg) {
+            logBox.innerHTML += "<br>> " + msg;
+            logBox.scrollTop = logBox.scrollHeight;
+        }
+
+        fileInput.addEventListener('change', (e) => {
+            const file = e.target.files[0];
+            if (!file) return;
+            fileName = file.name;
+            fileStatus.textContent = file.name;
+            fileLabel.textContent = "ĐÃ CHỌN: " + file.name;
+            
+            const reader = new FileReader();
+            reader.onload = (ev) => {
+                originalBytes = new Uint8Array(ev.target.result);
+                patchedBytes = null;
+                btnPatch.disabled = false;
+                btnDownload.style.display = 'none';
+                log("✅ Đã load: " + file.name + " (" + originalBytes.length + " bytes)");
+            };
+            reader.readAsArrayBuffer(file);
+        });
+
+        function floatToBytes(f) {
+            let buffer = new ArrayBuffer(4);
+            let view = new DataView(buffer);
+            view.setFloat32(0, f, true);
+            return new Uint8Array(buffer);
+        }
+
+        function findPattern(data, pattern) {
+            let positions = [];
+            outer: for(let i = 0; i <= data.length - pattern.length; i++) {
+                for(let j = 0; j < pattern.length; j++) {
+                    if(data[i+j] !== pattern[j]) continue outer;
+                }
+                positions.push(i);
+            }
+            return positions;
+        }
+
+        function strToBytes(str) {
+            let bytes = new Uint8Array(str.length);
+            for (let i = 0; i < str.length; i++) bytes[i] = str.charCodeAt(i);
+            return bytes;
+        }
+
+        function strToUtf16Bytes(str) {
+            let bytes = new Uint8Array(str.length * 2);
+            for (let i = 0; i < str.length; i++) {
+                let code = str.charCodeAt(i);
+                bytes[i*2] = code & 0xFF;
+                bytes[i*2 + 1] = (code >> 8) & 0xFF;
+            }
+            return bytes;
+        }
+
+        btnPatch.addEventListener('click', () => {
+            if (!originalBytes) return;
+            
+            btnPatch.disabled = true;
+            aiLoading.style.display = 'block';
+            log("🤖 Đang tìm xương bone_RightHand...");
+
+            setTimeout(() => {
+                let newBytes = new Uint8Array(originalBytes);
+                
+                let targetBone = "bone_RightHand";
+                let boneBytesUtf8 = strToBytes(targetBone);
+                let boneBytesUtf16 = strToUtf16Bytes(targetBone);
+                
+                let positions = findPattern(newBytes, boneBytesUtf8);
+                let encodingType = "UTF-8";
+
+                if (positions.length === 0) {
+                    positions = findPattern(newBytes, boneBytesUtf16);
+                    encodingType = "UTF-16";
+                }
+
+                if (positions.length === 0) {
+                    log("❌ Không tìm thấy tên xương. File có thể bị mã hóa!");
+                    aiLoading.style.display = 'none';
+                    btnPatch.disabled = false;
+                    return;
+                }
+
+                log("✅ Tìm thấy xương (" + encodingType + "). Đang nhảy tới vị trí Scale...");
+                
+                let newX = parseFloat(scaleX.value);
+                let newY = parseFloat(scaleY.value);
+                let newZ = parseFloat(scaleZ.value);
+                
+                let bytesX = floatToBytes(newX);
+                let bytesY = floatToBytes(newY);
+                let bytesZ = floatToBytes(newZ);
+                
+                let patchCount = 0;
+
+                positions.forEach(pos => {
+                    // Trong Unity, Transform data nằm sau tên xương.
+                    // Cấu trúc: [Tên xương (độ dài N)] -> [Padding 4 bytes] -> [Position 12 bytes] -> [Rotation 16 bytes] -> [Scale 12 bytes]
+                    // Tổng cộng nhảy khoảng 32-40 byte để tới Scale. Tùy thuộc vào version Unity.
+                    // Tao sẽ quét các vị trí nghi ngờ là Scale (có 3 số float liên tiếp).
+                    
+                    // Quét từ sau tên xương 16 byte đến 64 byte
+                    for (let offset = 16; offset <= 64; offset += 4) {
+                        let scalePos = pos + boneBytesUtf8.length + offset;
+                        if (scalePos + 12 > newBytes.length) continue;
+
+                        let view = new DataView(newBytes.buffer, scalePos, 12);
+                        let v1 = view.getFloat32(0, true);
+                        let v2 = view.getFloat32(4, true);
+                        let v3 = view.getFloat32(8, true);
+
+                        // Kiểm tra xem đây có phải là Scale không (thường là 1.0, 1.0, 1.0)
+                        if (Math.abs(v1 - 1.0) < 0.1 && Math.abs(v2 - 1.0) < 0.1 && Math.abs(v3 - 1.0) < 0.1) {
+                            
+                            // Ghi đè Scale mới
+                            for (let j = 0; j < 4; j++) {
+                                newBytes[scalePos + j] = bytesX[j];
+                                newBytes[scalePos + 4 + j] = bytesY[j];
+                                newBytes[scalePos + 8 + j] = bytesZ[j];
+                            }
+                            patchCount++;
+                            log("🎯 Đã tìm thấy Scale tại vị trí: " + scalePos);
+                            break; // Tìm thấy 1 cái là dừng
+                        }
+                    }
+                });
+
+                patchedBytes = newBytes;
+                aiLoading.style.display = 'none';
+                btnPatch.disabled = false;
+
+                if (patchCount > 0) {
+                    log("✅ ĐÃ PATCH SCALE XƯƠNG THÀNH CÔNG!");
+                    btnDownload.style.display = 'block';
+                } else {
+                    log("🟡 Tìm thấy xương nhưng không thấy cấu trúc Scale 1.0. Có thể file bị lệch cấu trúc.");
+                }
+            }, 1000);
+        });
+
+        btnDownload.addEventListener('click', () => {
+            if (!patchedBytes) return;
+            const blob = new Blob([patchedBytes], { type: 'application/octet-stream' });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = fileName;
+            a.click();
+            URL.revokeObjectURL(url);
+            log("📥 Đã tải file!");
+        });
+    </script>
+</body>
+</html>
